@@ -1,266 +1,195 @@
-# K6 Performance Testing Portfolio
+# k6 Performance Testing
 
-Comprehensive performance testing suite using **k6** demonstrating load, stress, spike, and soak testing patterns.
+Performance test suite written with [k6](https://k6.io) against a small Express e-commerce API included in the repo. It covers load, stress, spike, soak and mixed-workload tests, with thresholds used as quality gates (SLOs) and a provisioned Grafana dashboard fed by k6's InfluxDB output.
 
-[![Performance Tests](https://github.com/YOUR_USERNAME/k6-performance-testing/actions/workflows/performance.yml/badge.svg)](https://github.com/YOUR_USERNAME/k6-performance-testing/actions/workflows/performance.yml)
+![Grafana dashboard fed by a k6 run](docs/img/grafana-dashboard.png)
 
-## What This Portfolio Demonstrates
+*Screenshot of the provisioned dashboard after a short local baseline run (ramp to 24 VUs, about 45 s, then stopped). It is a smoke test of the monitoring stack, not a benchmark.*
 
-| Skill | Implementation |
-|-------|---------------|
-| **Load Testing** | Baseline and purchase flow tests |
-| **Stress Testing** | Breaking point identification |
-| **Spike Testing** | Sudden traffic surge handling |
-| **Soak Testing** | Endurance and memory leak detection |
-| **Custom Metrics** | Business-specific KPIs |
-| **Thresholds** | SLA validation |
-| **CI Integration** | GitHub Actions pipeline |
+## What is in the repo
 
-## Project Structure
+| Area | Implementation |
+|------|----------------|
+| Load tests | `baseline.js`, `purchase-flow.js`, `api-crud.js`, `auth-stress.js` |
+| Stress / spike / soak | `breaking-point.js`, `sudden-traffic.js`, `endurance.js` |
+| Mixed traffic | `mixed-workload.js`: three user types in parallel k6 scenarios |
+| Quality gates | Thresholds shared in `tests/config.js`, mapped to SLOs in [docs/SLO.md](docs/SLO.md) |
+| Custom metrics | Business metrics such as `purchase_success`, `checkout_duration`, `crud_success_rate` |
+| Observability | InfluxDB 1.8 + Grafana with a provisioned datasource and dashboard |
+| Reporting | JSON summary per script and an HTML report generator |
+| CI | Example GitHub Actions workflow (`.github/workflows/performance.yml`) |
+
+## Project structure
 
 ```
 k6-performance-testing/
-├── api/                      # E-commerce API for testing
-│   └── src/server.js         # Express API with realistic latencies
+├── api/                          # System under test: Express API with simulated latency
+│   └── src/server.js
 ├── tests/
-│   ├── config.js             # Shared configuration & thresholds
-│   ├── helpers.js            # Reusable test functions
+│   ├── config.js                 # BASE_URL, shared thresholds (quality gates), headers
+│   ├── helpers.js                # Request helpers; tags requests by type (auth/read/write/search)
 │   ├── load/
-│   │   ├── baseline.js       # Normal traffic patterns
-│   │   └── purchase-flow.js  # E2E purchase journey
+│   │   ├── baseline.js           # Normal traffic
+│   │   ├── purchase-flow.js      # Login -> browse -> cart -> checkout
+│   │   ├── api-crud.js           # Create / read / update / delete timings per operation
+│   │   └── auth-stress.js        # Normal logins, login bursts, token validation (3 scenarios)
+│   ├── scenarios/
+│   │   └── mixed-workload.js     # Browsers, shoppers and buyers at the same time
 │   ├── stress/
-│   │   └── breaking-point.js # Find system limits
+│   │   └── breaking-point.js     # Ramp to 300 VUs
 │   ├── spike/
-│   │   └── sudden-traffic.js # Flash sale simulation
+│   │   └── sudden-traffic.js     # 10 -> 200 VUs in 10 s, twice
 │   └── soak/
-│       └── endurance.js      # Long-running stability test
+│       └── endurance.js          # Constant load to detect degradation over time
+├── grafana/
+│   ├── provisioning/             # Datasource (InfluxDB) and dashboard provider
+│   └── dashboards/k6-load-test.json
 ├── scripts/
-│   ├── run-all.sh            # Run complete test suite
-│   └── run-quick.sh          # Quick smoke test
-├── reports/                  # Test results output
-├── docker-compose.yml
-└── .github/workflows/
+│   ├── run-quick.sh              # 30 s smoke test, exits non-zero if a gate fails
+│   ├── run-all.sh                # Baseline, purchase flow, spike and stress in sequence
+│   └── generate-report.js        # HTML report from a JSON summary
+├── docs/SLO.md                   # SLIs, SLO targets and how thresholds map to them
+├── reports/                      # Run output (git-ignored)
+└── docker-compose.yml
 ```
 
-## Quick Start
+## Quick start
 
-### Prerequisites
-
-- Node.js 20+
-- [k6](https://k6.io/docs/getting-started/installation/)
-- Docker (optional)
-
-### 1. Start the API
+Prerequisites: Node.js 20+, [k6](https://grafana.com/docs/k6/latest/set-up/install-k6/), Docker (optional).
 
 ```bash
-cd api
-npm install
-npm start
+# 1. Start the API (http://localhost:3000)
+cd api && npm install && npm start
+
+# 2. In another terminal, from the repo root: 30 s smoke test
+./scripts/run-quick.sh
 ```
 
-API runs at `http://localhost:3000`
-
-### 2. Run Tests
+### Running each script
 
 ```bash
-# Baseline load test
-k6 run tests/load/baseline.js
+k6 run tests/load/baseline.js            # 5 min, up to 10 VUs
+k6 run tests/load/purchase-flow.js       # 9.5 min, up to 50 VUs
+k6 run tests/load/api-crud.js            # 4 min, up to 25 VUs
+k6 run tests/load/auth-stress.js         # 2 min 40 s, 3 overlapping scenarios
+k6 run tests/scenarios/mixed-workload.js # 5 min, up to 50 VUs across 3 scenarios
+k6 run tests/stress/breaking-point.js    # 15 min, up to 300 VUs
+k6 run tests/spike/sudden-traffic.js     # about 4 min, spikes to 200 and 150 VUs
+k6 run tests/soak/endurance.js           # 14 min at 30 VUs (raise the soak stage for a real soak)
 
-# Purchase flow test
-k6 run tests/load/purchase-flow.js
+./scripts/run-all.sh                     # baseline, purchase flow, spike, stress
 
-# Stress test
-k6 run tests/stress/breaking-point.js
-
-# Spike test
-k6 run tests/spike/sudden-traffic.js
-
-# Soak test (extended duration)
-k6 run tests/soak/endurance.js
-
-# Run all tests
-./scripts/run-all.sh
+# Target another environment
+k6 run -e BASE_URL=https://staging.example.com tests/load/baseline.js
 ```
 
-### 3. Docker
+Every script writes `reports/<name>-summary.json` and prints the standard k6 summary. To turn a summary into HTML:
 
 ```bash
-# Run API + tests
-docker-compose up
-
-# Run specific test
-docker-compose run k6 run /tests/stress/breaking-point.js
-
-# With monitoring (Grafana + InfluxDB)
-docker-compose --profile monitoring up
+node scripts/generate-report.js reports/baseline-summary.json   # -> reports/baseline-summary.html
 ```
 
-## Test Types Explained
+### Sample output
 
-### Load Test (Baseline)
-```
-VUs: 10 constant
-Duration: 5 minutes
-Purpose: Establish performance baseline
-```
-Validates system performance under normal expected load.
-
-### Load Test (Purchase Flow)
-```
-VUs: 5 → 20 → 50
-Duration: 10 minutes
-Purpose: Test realistic user journeys
-```
-Simulates complete e-commerce purchase flow with login, browse, cart, checkout.
-
-### Stress Test
-```
-VUs: 20 → 50 → 100 → 150 → 200 → 250 → 300
-Duration: 15 minutes
-Purpose: Find breaking point
-```
-Gradually increases load to identify system limits and failure modes.
-
-### Spike Test
-```
-VUs: 10 → 200 (sudden) → 10 → 150 → 10
-Duration: 5 minutes
-Purpose: Test sudden traffic surges
-```
-Simulates flash sales or viral content scenarios.
-
-### Soak Test
-```
-VUs: 30 constant
-Duration: 10+ minutes (configurable)
-Purpose: Detect memory leaks and degradation
-```
-Long-running test to identify gradual performance degradation.
-
-## API Endpoints
-
-| Endpoint | Description | Latency |
-|----------|-------------|---------|
-| `GET /health` | Health check | ~1ms |
-| `GET /metrics` | Performance metrics | ~1ms |
-| `POST /api/auth/login` | User authentication | ~20ms |
-| `GET /api/products` | List products (paginated) | ~10ms |
-| `GET /api/products/:id` | Single product | ~10ms |
-| `GET /api/search?q=` | Product search | ~30ms |
-| `GET /api/cart` | View cart | ~10ms |
-| `POST /api/cart/items` | Add to cart | ~15ms |
-| `POST /api/orders` | Create order | ~50ms |
-| `GET /api/reports/sales` | Sales report | ~200ms |
-
-The API simulates realistic behavior:
-- **Latency simulation**: Configurable base latency
-- **Degradation under load**: Response times increase with RPS
-- **Rate limiting**: 1000 req/min per IP
-
-## Thresholds & SLAs
-
-```javascript
-// Default thresholds
-http_req_duration: ['p(95)<500', 'p(99)<1000']  // Response time
-http_req_failed: ['rate<0.01']                   // Error rate < 1%
-
-// Per endpoint type
-'http_req_duration{type:auth}': ['p(95)<300']
-'http_req_duration{type:read}': ['p(95)<200']
-'http_req_duration{type:write}': ['p(95)<500']
-'http_req_duration{type:search}': ['p(95)<400']
-```
-
-## Custom Metrics
-
-| Metric | Description |
-|--------|-------------|
-| `purchase_success` | Successful order completions |
-| `purchase_failed` | Failed order attempts |
-| `checkout_duration` | Time to complete checkout |
-| `error_rate` | Custom error tracking |
-| `degraded_responses` | Responses exceeding SLA |
-| `spike_response_time` | Response time during spikes |
-
-## Sample Output
+Real output of `./scripts/run-quick.sh` on a laptop (5 VUs, 30 s, API running locally; ASCII logo and progress lines removed):
 
 ```
-     scenarios: (100.00%) 1 scenario, 50 max VUs, 10m30s max duration
      execution: local
-        script: tests/load/purchase-flow.js
-
-     ✓ login successful
+        script: tests/load/baseline.js
+        output: -
+     scenarios: (100.00%) 1 scenario, 5 max VUs, 1m0s max duration (incl. graceful stop):
+              * default: 5 looping VUs for 30s (gracefulStop: 30s)
      ✓ products fetched
-     ✓ item added to cart
-     ✓ order created
-
-     checks.........................: 98.5% ✓ 4925  ✗ 75
-     data_received..................: 15 MB 25 kB/s
-     data_sent......................: 1.2 MB 2.0 kB/s
-     http_req_duration..............: avg=45ms min=5ms max=520ms p(95)=180ms
-     http_reqs......................: 5000  83/s
-     purchase_success...............: 156
-
-     ✓ p(95) response time < 500ms
-     ✓ error rate < 1%
+     ✓ has data
+     ✓ search successful
+     ✓ product fetched
+     █ setup
+       ✓ login successful
+       ✓ token received
+   ✓ checks.........................: 100.00% ✓ 117      ✗ 0
+     data_received..................: 195 kB  5.9 kB/s
+     data_sent......................: 12 kB   365 B/s
+   ✓ http_req_duration..............: avg=17.8ms  med=14.35ms p(95)=34.73ms  p(99)=35.42ms  max=36.75ms
+       { expected_response:true }...: avg=17.8ms  med=14.35ms p(95)=34.73ms  p(99)=35.42ms  max=36.75ms
+     ✓ { type:auth }................: avg=25.11ms med=25.11ms p(95)=25.11ms  p(99)=25.11ms  max=25.11ms
+     ✓ { type:read }................: avg=13.47ms med=13.34ms p(95)=15.66ms  p(99)=15.86ms  max=16.13ms
+     ✓ { type:search }..............: avg=33.84ms med=33.89ms p(95)=35.45ms  p(99)=36.49ms  max=36.75ms
+     ✓ { type:write }...............: avg=0s      med=0s      p(95)=0s       p(99)=0s       max=0s
+   ✓ http_req_failed................: 0.00%   ✓ 0        ✗ 78
+     http_reqs......................: 78      2.340428/s
+     iteration_duration.............: avg=2.87s   med=3.01s   p(95)=4.38s    p(99)=5.03s    max=5.03s
+     iterations.....................: 54      1.620296/s
+     vus............................: 1       min=1      max=5
+     vus_max........................: 5       min=5      max=5
+Smoke test passed: all thresholds met.
 ```
 
-## CI/CD Integration
+The baseline script sends no write requests, so the `{ type:write }` row is empty.
 
-Tests run automatically on push/PR. Manual trigger supports test type selection:
+## Docker and Grafana
 
-```yaml
-workflow_dispatch:
-  inputs:
-    test_type:
-      options: [baseline, purchase-flow, stress, spike, all]
+```bash
+# API + baseline test
+docker compose up --build
+
+# Any other script
+docker compose run --rm k6 run /tests/stress/breaking-point.js
+
+# Monitoring stack: API + InfluxDB 1.8 + Grafana (http://localhost:3001)
+docker compose --profile monitoring up -d --build api influxdb grafana
+docker compose --profile monitoring run --rm k6 run \
+  -o influxdb=http://influxdb:8086/k6 /tests/load/baseline.js
+
+docker compose --profile monitoring down -v
 ```
 
-## Key Patterns Demonstrated
+Grafana starts with the `k6-influxdb` datasource and the **k6 Load Test** dashboard already provisioned (anonymous read-only access, local use only). Panels: requests, requests per second, virtual users, p95/p99/median latency, p95 by endpoint type, error rate and check pass rate. The latency, error-rate and checks panels draw the SLO limits as dashed lines. A `Test type` variable filters by the `testType` tag each script sets.
 
-### 1. Staged Load Profiles
+To send a locally run k6 test to the same InfluxDB: `k6 run -o influxdb=http://localhost:8086/k6 tests/load/baseline.js`.
+
+## Thresholds as quality gates
+
+Thresholds are the pass/fail criteria for a run. If one fails, k6 exits with code 99, so a script or CI job stops there. Shared gates (`tests/config.js`):
+
 ```javascript
-stages: [
-  { duration: '1m', target: 10 },   // Ramp up
-  { duration: '3m', target: 10 },   // Steady state
-  { duration: '1m', target: 0 },    // Ramp down
-]
+http_req_duration: ['p(95)<500', 'p(99)<1000'],                  // SLO-1 latency
+http_req_failed: [
+  'rate<0.01',                                                    // SLO-2 availability
+  { threshold: 'rate<0.05', abortOnFail: true, delayAbortEval: '30s' },
+],
+checks: ['rate>0.99'],                                            // SLO-3 correctness
+'http_req_duration{type:auth}': ['p(95)<300'],                    // SLO-4 per endpoint type
+'http_req_duration{type:read}': ['p(95)<200'],
+'http_req_duration{type:write}': ['p(95)<500'],
+'http_req_duration{type:search}': ['p(95)<400'],
 ```
 
-### 2. Custom Metrics
-```javascript
-const purchaseSuccess = new Counter('purchase_success');
-const checkoutDuration = new Trend('checkout_duration');
+Stress and spike tests use wider, explicitly documented limits. See [docs/SLO.md](docs/SLO.md) for the SLIs, the targets and the reasoning.
 
-// Usage
-purchaseSuccess.add(1);
-checkoutDuration.add(duration);
-```
+## API under test
 
-### 3. Grouped Scenarios
-```javascript
-group('01_Login', function() {
-  // Login logic
-});
+| Endpoint | Description |
+|----------|-------------|
+| `GET /health` | Health check |
+| `GET /metrics` | Request and error counters, current RPS |
+| `POST /api/auth/login` / `POST /api/auth/register` | Authentication (JWT) |
+| `GET /api/products`, `GET /api/products/:id` | Catalogue (paginated) |
+| `GET /api/search?q=` | Product search |
+| `GET /api/cart`, `POST /api/cart/items`, `DELETE /api/cart/items/:productId` | Cart |
+| `POST /api/orders`, `GET /api/orders`, `GET /api/orders/:id` | Orders |
+| `GET /api/reports/sales` | Slow reporting endpoint |
 
-group('02_Browse', function() {
-  // Browsing logic
-});
-```
+The API simulates database latency (`DB_LATENCY_MS`, default 10 ms), slows down as requests per second rise past `DEGRADATION_THRESHOLD`, and rate-limits each IP to `RATE_LIMIT` requests per minute (default 1000). Test users are `user1@test.com` ... with password `password123`.
 
-### 4. Threshold Validation
-```javascript
-thresholds: {
-  http_req_duration: ['p(95)<500'],
-  purchase_success: ['count>10'],
-}
-```
+## CI
+
+`.github/workflows/performance.yml` is an example pipeline: it starts the API, installs k6, runs the baseline test (or the type chosen in a manual `workflow_dispatch`) and uploads `reports/` as an artifact. Because thresholds set the exit code, a broken SLO fails the job.
 
 ## Author
 
-**Ana Flavia Roca Rojas**
-- LinkedIn: [ana-flavia-roca-rojas](https://linkedin.com/in/ana-flavia-roca-rojas/)
+**Ana Flavia Roca Rojas** — SDET · AI & Data Quality
+[github.com/anafrr-06](https://github.com/anafrr-06)
 
 ## License
 
-MIT
+[MIT](LICENSE)

@@ -1,3 +1,4 @@
+import { textSummary } from 'https://jslib.k6.io/k6-summary/0.1.0/index.js';
 import { sleep, group } from 'k6';
 import { Counter, Trend } from 'k6/metrics';
 import { BASE_URL, THRESHOLDS, getAuthHeaders } from '../config.js';
@@ -134,6 +135,7 @@ export default function (data) {
 
 export function handleSummary(data) {
   return {
+    stdout: textSummary(data, { indent: ' ', enableColors: true }),
     'reports/purchase-flow-summary.json': JSON.stringify(data, null, 2),
   };
 }

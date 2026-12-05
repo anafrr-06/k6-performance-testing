@@ -1,3 +1,4 @@
+import { textSummary } from 'https://jslib.k6.io/k6-summary/0.1.0/index.js';
 import { sleep, check, group } from 'k6';
 import http from 'k6/http';
 import { Trend, Counter, Rate } from 'k6/metrics';
@@ -63,6 +64,7 @@ export const options = {
   thresholds: {
     http_req_duration: ['p(95)<500'],
     http_req_failed: ['rate<0.01'],
+    checks: ['rate>0.99'],
     conversion_rate: ['rate>0'],
   },
 };
@@ -217,6 +219,7 @@ export function buyerBehavior(data) {
 
 export function handleSummary(data) {
   return {
+    stdout: textSummary(data, { indent: ' ', enableColors: true }),
     'reports/mixed-workload-summary.json': JSON.stringify(data, null, 2),
   };
 }

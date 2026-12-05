@@ -136,7 +136,7 @@ function generateSummaryCards(summary) {
   const errorClass = errorRate < 0.01 ? 'success' : errorRate < 0.05 ? 'warning' : 'error';
   cards.push(`<div class="card"><h3>Error Rate</h3><div class="value ${errorClass}">${errorPct}%</div></div>`);
 
-  return cards.join('\\n');
+  return cards.join('\n');
 }
 
 function generateMetricsRows(summary) {
@@ -156,24 +156,24 @@ function generateMetricsRows(summary) {
     let thresholdHtml = '';
     for (const [th, result] of Object.entries(thresholds)) {
       const cls = result.ok ? 'pass' : 'fail';
-      thresholdHtml += \`<span class="threshold \${cls}">\${th}</span> \`;
+      thresholdHtml += `<span class="threshold ${cls}">${th}</span> `;
     }
 
-    rows.push(\`
+    rows.push(`
       <tr>
-        <td>\${name}</td>
-        <td>\${values.avg?.toFixed(2) || '-'}ms</td>
-        <td>\${values.min?.toFixed(2) || '-'}ms</td>
-        <td>\${values.med?.toFixed(2) || '-'}ms</td>
-        <td>\${values.max?.toFixed(2) || '-'}ms</td>
-        <td>\${values['p(90)']?.toFixed(2) || '-'}ms</td>
-        <td>\${values['p(95)']?.toFixed(2) || '-'}ms</td>
-        <td>\${thresholdHtml || '-'}</td>
+        <td>${name}</td>
+        <td>${values.avg?.toFixed(2) || '-'}ms</td>
+        <td>${values.min?.toFixed(2) || '-'}ms</td>
+        <td>${values.med?.toFixed(2) || '-'}ms</td>
+        <td>${values.max?.toFixed(2) || '-'}ms</td>
+        <td>${values['p(90)']?.toFixed(2) || '-'}ms</td>
+        <td>${values['p(95)']?.toFixed(2) || '-'}ms</td>
+        <td>${thresholdHtml || '-'}</td>
       </tr>
-    \`);
+    `);
   }
 
-  return rows.join('\\n');
+  return rows.join('\n');
 }
 
 function generateChecksSection(summary) {
@@ -200,25 +200,25 @@ function generateChecksSection(summary) {
     const rate = total > 0 ? (check.passes / total * 100) : 0;
     const rateClass = rate === 100 ? 'full' : rate > 0 ? 'partial' : 'none';
 
-    return \`
+    return `
       <div class="check-item">
         <div class="name">
-          \${check.name}
-          <span class="pass-rate \${rateClass}">\${rate.toFixed(0)}%</span>
+          ${check.name}
+          <span class="pass-rate ${rateClass}">${rate.toFixed(0)}%</span>
         </div>
-        <div class="stats">✅ \${check.passes} passed | ❌ \${check.fails} failed</div>
+        <div class="stats">✅ ${check.passes} passed | ❌ ${check.fails} failed</div>
       </div>
-    \`;
-  }).join('\\n');
+    `;
+  }).join('\n');
 
-  return \`
+  return `
     <div class="section">
       <h2>✅ Checks</h2>
       <div class="checks-grid">
-        \${checksHtml}
+        ${checksHtml}
       </div>
     </div>
-  \`;
+  `;
 }
 
 generateReport(summaryFile);

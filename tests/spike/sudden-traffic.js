@@ -1,3 +1,4 @@
+import { textSummary } from 'https://jslib.k6.io/k6-summary/0.1.0/index.js';
 import { sleep } from 'k6';
 import { Counter, Rate, Trend } from 'k6/metrics';
 import http from 'k6/http';
@@ -86,6 +87,7 @@ export default function (data) {
 
 export function handleSummary(data) {
   return {
+    stdout: textSummary(data, { indent: ' ', enableColors: true }),
     'reports/spike-summary.json': JSON.stringify(data, null, 2),
   };
 }
